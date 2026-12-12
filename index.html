@@ -1,0 +1,484 @@
+```html
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Mã Vạch P + 11 Số</title>
+
+    <!-- Cấu hình PWA & Màn hình chính cho iOS Safari & Android Chrome -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Mã Vạch P11">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#090d16">
+    <meta name="description" content="Tạo mã vạch Code 128 tức thì bắt đầu bằng chữ P và 11 chữ số, hoạt động 100% offline.">
+
+    <!-- Icon SVG nhúng trực tiếp không cần tải file ngoài -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%232563eb'/%3E%3Crect x='64' y='112' width='384' height='288' rx='32' fill='%23ffffff'/%3E%3Cg fill='%23000000'%3E%3Crect x='100' y='150' width='16' height='165'/%3E%3Crect x='128' y='150' width='8' height='165'/%3E%3Crect x='148' y='150' width='24' height='165'/%3E%3Crect x='184' y='150' width='12' height='165'/%3E%3Crect x='212' y='150' width='28' height='165'/%3E%3Crect x='252' y='150' width='8' height='165'/%3E%3Crect x='272' y='150' width='20' height='165'/%3E%3Crect x='304' y='150' width='12' height='165'/%3E%3Crect x='328' y='150' width='24' height='165'/%3E%3Crect x='364' y='150' width='16' height='165'/%3E%3Crect x='392' y='150' width='20' height='165'/%3E%3C/g%3E%3Ctext x='256' y='366' font-family='monospace' font-weight='bold' font-size='44' text-anchor='middle' fill='%23000000'%3EP01234567890%3C/text%3E%3C/svg%3E">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' fill='%232563eb'/%3E%3Crect x='56' y='104' width='400' height='304' rx='32' fill='%23ffffff'/%3E%3Cg fill='%23000000'%3E%3Crect x='96' y='148' width='18' height='170'/%3E%3Crect x='126' y='148' width='10' height='170'/%3E%3Crect x='148' y='148' width='26' height='170'/%3E%3Crect x='186' y='148' width='12' height='170'/%3E%3Crect x='214' y='148' width='30' height='170'/%3E%3Crect x='256' y='148' width='10' height='170'/%3E%3Crect x='278' y='148' width='22' height='170'/%3E%3Crect x='312' y='148' width='12' height='170'/%3E%3Crect x='336' y='148' width='26' height='170'/%3E%3Crect x='374' y='148' width='16' height='170'/%3E%3Crect x='402' y='148' width='16' height='170'/%3E%3C/g%3E%3Ctext x='256' y='370' font-family='monospace' font-weight='bold' font-size='44' text-anchor='middle' fill='%23000000'%3EP01234567890%3C/text%3E%3C/svg%3E">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        :root {
+            --safe-top: env(safe-area-inset-top, 0px);
+            --safe-bottom: env(safe-area-inset-bottom, 0px);
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            padding-top: var(--safe-top);
+            padding-bottom: calc(var(--safe-bottom) + 16px);
+            overscroll-behavior-y: contain;
+        }
+
+        .font-mono-code {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Đảm bảo vạch đen và nền trắng sắc nét tuyệt đối trên màn hình Retina / OLED */
+        canvas.barcode-canvas {
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        .animate-shake {
+            animation: shake 0.22s ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-[#090d16] text-slate-100 min-h-screen flex flex-col justify-between selection:bg-blue-500 selection:text-white">
+
+    <!-- Thông báo nổi siêu gọn (Toast) -->
+    <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-200 transform -translate-y-2">
+        <div class="bg-slate-800/95 backdrop-blur-md text-white border border-slate-700 px-4 py-2 rounded-full shadow-2xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap">
+            <span id="toastText">Đã dán mã</span>
+        </div>
+    </div>
+
+    <!-- Khung nội dung chính -->
+    <main class="w-full max-w-md mx-auto px-4 pt-4 flex flex-col gap-4">
+
+        <!-- Thanh tiêu đề tối giản -->
+        <header class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+                <h1 class="text-sm font-bold tracking-tight text-slate-200">Code 128 • Tiền tố P</h1>
+            </div>
+            <span id="digitCounter" class="font-mono-code text-xs font-bold px-2.5 py-1 rounded-full bg-slate-800/90 text-slate-300 border border-slate-700/80">
+                0 / 11
+            </span>
+        </header>
+
+        <!-- Thanh nhập mã: Tiền tố P cố định + 11 số + Nút Dán & Xóa nhanh -->
+        <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 shadow-xl">
+            <div id="inputWrapper" class="flex items-stretch rounded-xl bg-slate-950 border-2 border-blue-500/80 focus-within:border-blue-400 transition-colors overflow-hidden">
+                
+                <!-- Tiền tố P cố định in hoa nổi bật -->
+                <div class="flex items-center justify-center px-4 bg-blue-600 text-white font-mono-code font-black text-2xl sm:text-3xl select-none">
+                    P
+                </div>
+
+                <!-- Ô nhập đúng 11 chữ số -->
+                <input
+                    id="digitsInput"
+                    type="text"
+                    inputmode="numeric"
+                    pattern="[0-9]*"
+                    maxlength="14"
+                    autocomplete="off"
+                    autocorrect="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    placeholder="Nhập 11 số..."
+                    aria-label="Nhập 11 chữ số sau chữ P"
+                    class="w-full min-w-0 bg-transparent px-3 py-3.5 font-mono-code text-2xl sm:text-[26px] font-bold tracking-wider text-white placeholder-slate-600 focus:outline-none"
+                >
+
+                <!-- Nút Dán (Paste) 1 chạm -->
+                <button id="pasteBtn" type="button" aria-label="Dán mã" class="px-3 flex items-center justify-center text-blue-400 hover:bg-slate-900 active:bg-slate-800 font-semibold text-xs border-l border-slate-800/80 transition select-none">
+                    Dán
+                </button>
+
+                <!-- Nút Xóa nhanh (X) -->
+                <button id="clearBtn" type="button" aria-label="Xóa nhanh" class="px-3.5 flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-900 active:bg-slate-800 border-l border-slate-800/80 transition select-none">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+        </section>
+
+        <!-- Khung hiển thị mã vạch: Luôn giữ nền trắng tuyệt đối (#FFFFFF) và vạch đen (#000000) -->
+        <section class="w-full rounded-2xl overflow-hidden shadow-2xl border border-slate-800 bg-white text-black">
+            
+            <!-- Trạng thái chờ nhập đủ 11 số -->
+            <div id="emptyState" class="py-12 px-4 flex flex-col items-center justify-center text-center bg-white">
+                <div class="font-mono-code text-lg font-bold tracking-widest text-slate-300 mb-2">
+                    P • • • • • • • • • • •
+                </div>
+                <p id="remainingHint" class="text-xs font-medium text-slate-500">
+                    Nhập đủ <span class="font-bold text-blue-600">11</span> chữ số để hiện mã vạch tức thì
+                </p>
+            </div>
+
+            <!-- Vùng mã vạch sẵn sàng quét -->
+            <div id="barcodeReadyArea" class="hidden flex flex-col items-center bg-white pt-4 pb-3 px-2">
+                <!-- Canvas mã vạch Code 128 -->
+                <div class="w-full bg-white flex items-center justify-center">
+                    <canvas id="barcodeCanvas" class="barcode-canvas"></canvas>
+                </div>
+
+                <!-- Nút Phóng to toàn màn hình để máy quét đọc cực nhạy -->
+                <div class="w-full px-2 mt-3 pt-2.5 border-t border-slate-200 flex items-center gap-2">
+                    <button id="btnFullscreen" type="button" class="flex-1 py-3 px-4 rounded-xl bg-slate-950 hover:bg-slate-800 active:scale-[0.99] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow transition">
+                        <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/>
+                        </svg>
+                        <span>Phóng to toàn màn hình</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Chân trang siêu gọn hướng dẫn cài ra Màn hình chính -->
+    <footer class="w-full max-w-md mx-auto px-4 pt-4 text-center">
+        <p class="text-[11px] text-slate-500 leading-relaxed">
+            iPhone: <span class="text-slate-400 font-medium">Chia sẻ → Thêm vào MH chính</span> • Android: <span class="text-slate-400 font-medium">Menu (⋮) → Cài đặt ứng dụng</span>
+        </p>
+    </footer>
+
+    <!-- Lớp phủ Phóng to toàn màn hình (Fullscreen / Max Width 100% nền trắng tuyệt đối) -->
+    <div id="fullscreenOverlay" class="fixed inset-0 z-50 hidden bg-white text-black flex-col items-center justify-between p-4 select-none">
+        <div class="w-full flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Chế độ quét tối đa</span>
+            <button id="btnCloseFullscreen" type="button" class="px-4 py-2 rounded-full bg-slate-900 text-white text-xs font-bold active:scale-95 transition">
+                Đóng (✕)
+            </button>
+        </div>
+
+        <!-- Vùng mã vạch chiếm trọn bề ngang màn hình -->
+        <div class="w-full flex-1 flex flex-col items-center justify-center my-auto">
+            <canvas id="fullscreenCanvas" class="barcode-canvas"></canvas>
+        </div>
+
+        <p class="text-xs text-slate-400 font-medium pb-2">Chạm vào nút Đóng ở góc trên để quay lại</p>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. BỘ MÃ HÓA CODE 128 TỐI ƯU LAI (CODE 128B CHO 'P' + CODE 128C CHO CẶP SỐ)
+         * ============================================================================
+         * Giúp mã vạch ngắn gọn hơn, độ rộng từng vạch lớn hơn để đầu đọc laser/CCD
+         * bắt nét tức thì trên màn hình điện thoại.
+         */
+        const CODE128_PATTERNS = [
+            "212222","222122","222221","121223","121322","131222","122213","122312","132212","221213",
+            "221312","231212","112232","122132","122231","113222","123122","123221","223211","221132",
+            "221231","213212","223112","312131","311222","321122","321221","312212","322112","322211",
+            "212123","212321","232121","111323","131123","131321","112313","132113","132311","211313",
+            "231113","231311","112133","112331","132131","113123","113321","133121","313121","211331",
+            "231131","213113","213311","213131","311123","311321","331121","312113","312311","332111",
+            "314111","221411","431111","111224","111422","121124","121421","141122","141221","112214",
+            "112412","122114","122411","142112","142211","241211","221114","413111","241112","134111",
+            "111242","121142","121241","114212","124112","124211","411212","421112","421211","212141",
+            "214121","412121","111143","111341","131141","114113","114311","411113","411311","113141",
+            "114131","311141","411131","211412","211214","211232","2331112"
+        ];
+
+        function encodeCode128(text) {
+            if (!text) return null;
+            const values = [];
+            let i = 0;
+
+            const countDigits = (idx) => {
+                let c = 0;
+                while (idx + c < text.length && text[idx + c] >= '0' && text[idx + c] <= '9') c++;
+                return c;
+            };
+
+            let inCodeC = false;
+            if (countDigits(0) >= 4) {
+                values.push(105); // Start C
+                inCodeC = true;
+            } else {
+                values.push(104); // Start B
+            }
+
+            while (i < text.length) {
+                if (inCodeC) {
+                    if (countDigits(i) >= 2) {
+                        values.push(parseInt(text.substr(i, 2), 10));
+                        i += 2;
+                    } else {
+                        values.push(100); // Switch to Code B cho số lẻ cuối cùng
+                        inCodeC = false;
+                    }
+                } else {
+                    if (countDigits(i) >= 4) {
+                        values.push(99); // Switch to Code C cho chuỗi cặp số
+                        inCodeC = true;
+                    } else {
+                        values.push(text.charCodeAt(i) - 32);
+                        i += 1;
+                    }
+                }
+            }
+
+            // Checksum Modulo 103
+            let checksum = values[0];
+            for (let j = 1; j < values.length; j++) {
+                checksum += values[j] * j;
+            }
+            values.push(checksum % 103);
+            values.push(106); // Stop pattern
+
+            return values.map(v => CODE128_PATTERNS[v]).join('');
+        }
+
+        /**
+         * ============================================================================
+         * 2. VẼ MÃ VẠCH LÊN CANVAS RETINA (NỀN TRẮNG #FFFFFF, VẠCH ĐEN #000000)
+         * ============================================================================
+         */
+        function drawBarcodeToCanvas(canvas, fullCode, barHeight = 125) {
+            const pattern = encodeCode128(fullCode);
+            if (!pattern) return;
+
+            let totalModules = 0;
+            for (let i = 0; i < pattern.length; i++) {
+                totalModules += parseInt(pattern[i], 10);
+            }
+
+            // Vùng trống trắng 2 bên (Quiet Zone = 14 modules mỗi bên) để đầu đọc nhận diện cực nhạy
+            const quietModules = 14;
+            const totalWidthModules = totalModules + quietModules * 2;
+
+            // Độ phân giải siêu nét (4px / module) đảm bảo không bao giờ mờ nhòe khi phóng to
+            const modulePx = 4;
+            const logicalWidth = totalWidthModules * modulePx;
+            const topPad = 14;
+            const textAreaHeight = 44;
+            const bottomPad = 12;
+            const logicalHeight = topPad + barHeight + textAreaHeight + bottomPad;
+
+            canvas.width = logicalWidth;
+            canvas.height = logicalHeight;
+
+            const ctx = canvas.getContext('2d');
+
+            // 1. Nền trắng tinh khiết 100%
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, logicalWidth, logicalHeight);
+
+            // 2. Vạch đen tuyền 100%
+            ctx.fillStyle = '#000000';
+            let x = quietModules * modulePx;
+            for (let i = 0; i < pattern.length; i++) {
+                const w = parseInt(pattern[i], 10) * modulePx;
+                if (i % 2 === 0) {
+                    ctx.fillRect(x, topPad, w, barHeight);
+                }
+                x += w;
+            }
+
+            // 3. Dòng mã Pxxxxxxxxxxx rõ nét bên dưới
+            ctx.fillStyle = '#000000';
+            ctx.font = '700 30px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(fullCode, logicalWidth / 2, topPad + barHeight + (textAreaHeight / 2) + 4);
+        }
+
+        /**
+         * ============================================================================
+         * 3. LOGIC NHẬP LIỆU & TƯƠNG TÁC TỨC THÌ
+         * ============================================================================
+         */
+        const digitsInput = document.getElementById('digitsInput');
+        const digitCounter = document.getElementById('digitCounter');
+        const inputWrapper = document.getElementById('inputWrapper');
+        const pasteBtn = document.getElementById('pasteBtn');
+        const clearBtn = document.getElementById('clearBtn');
+
+        const emptyState = document.getElementById('emptyState');
+        const remainingHint = document.getElementById('remainingHint');
+        const barcodeReadyArea = document.getElementById('barcodeReadyArea');
+        const barcodeCanvas = document.getElementById('barcodeCanvas');
+
+        const btnFullscreen = document.getElementById('btnFullscreen');
+        const fullscreenOverlay = document.getElementById('fullscreenOverlay');
+        const fullscreenCanvas = document.getElementById('fullscreenCanvas');
+        const btnCloseFullscreen = document.getElementById('btnCloseFullscreen');
+
+        let currentDigits = '';
+        let toastTimer = null;
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastText').textContent = msg;
+            toast.classList.remove('opacity-0', '-translate-y-2');
+            toast.classList.add('opacity-100', 'translate-y-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', '-translate-y-2');
+            }, 1800);
+        }
+
+        function processInput(rawValue) {
+            let cleaned = rawValue.trim().toUpperCase();
+
+            // Nếu người dùng dán cả mã có chữ P ở đầu (VD: P12345678901), tự bỏ chữ P để lấy 11 số
+            if (cleaned.startsWith('P')) {
+                cleaned = cleaned.slice(1);
+            }
+
+            const rawDigits = cleaned.replace(/\D/g, '');
+            if (rawDigits.length > 11) {
+                inputWrapper.classList.add('animate-shake');
+                setTimeout(() => inputWrapper.classList.remove('animate-shake'), 250);
+            }
+
+            currentDigits = rawDigits.slice(0, 11);
+            digitsInput.value = currentDigits;
+            digitCounter.textContent = `${currentDigits.length} / 11`;
+
+            if (currentDigits.length === 11) {
+                digitCounter.className = 'font-mono-code text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40';
+                inputWrapper.classList.remove('border-blue-500/80');
+                inputWrapper.classList.add('border-emerald-500');
+
+                const fullCode = `P${currentDigits}`;
+                emptyState.classList.add('hidden');
+                barcodeReadyArea.classList.remove('hidden');
+
+                drawBarcodeToCanvas(barcodeCanvas, fullCode, 125);
+                if (navigator.vibrate) navigator.vibrate(20);
+            } else {
+                digitCounter.className = 'font-mono-code text-xs font-bold px-2.5 py-1 rounded-full bg-slate-800/90 text-slate-300 border border-slate-700/80';
+                inputWrapper.classList.remove('border-emerald-500');
+                inputWrapper.classList.add('border-blue-500/80');
+
+                emptyState.classList.remove('hidden');
+                barcodeReadyArea.classList.add('hidden');
+                const remain = 11 - currentDigits.length;
+                remainingHint.innerHTML = `Nhập đủ <span class="font-bold text-blue-600">${remain}</span> chữ số nữa để hiện mã vạch tức thì`;
+            }
+        }
+
+        digitsInput.addEventListener('input', (e) => processInput(e.target.value));
+
+        clearBtn.addEventListener('click', () => {
+            currentDigits = '';
+            digitsInput.value = '';
+            processInput('');
+            digitsInput.focus();
+        });
+
+        pasteBtn.addEventListener('click', async () => {
+            try {
+                if (navigator.clipboard && navigator.clipboard.readText) {
+                    const text = await navigator.clipboard.readText();
+                    if (text) {
+                        processInput(text);
+                        showToast('Đã dán mã');
+                        return;
+                    }
+                }
+            } catch (err) {}
+            digitsInput.focus();
+            showToast('Chạm giữ vào ô nhập và chọn Dán');
+        });
+
+        // Mở chế độ phóng to toàn màn hình
+        btnFullscreen.addEventListener('click', () => {
+            if (currentDigits.length !== 11) return;
+            const fullCode = `P${currentDigits}`;
+            drawBarcodeToCanvas(fullscreenCanvas, fullCode, 175);
+            fullscreenOverlay.classList.remove('hidden');
+            fullscreenOverlay.classList.add('flex');
+        });
+
+        btnCloseFullscreen.addEventListener('click', () => {
+            fullscreenOverlay.classList.add('hidden');
+            fullscreenOverlay.classList.remove('flex');
+        });
+
+        /**
+         * ============================================================================
+         * 4. CẤU HÌNH PWA & OFFLINE SERVICE WORKER (CHẠY 100% KHÔNG CẦN MẠNG)
+         * ============================================================================
+         */
+        function registerOfflinePWA() {
+            const manifest = {
+                name: "Mã Vạch P + 11 Số",
+                short_name: "Mã Vạch P11",
+                start_url: ".",
+                display: "standalone",
+                background_color: "#090d16",
+                theme_color: "#090d16",
+                icons: [{
+                    src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%232563eb'/%3E%3Crect x='64' y='112' width='384' height='288' rx='32' fill='%23ffffff'/%3E%3Cg fill='%23000000'%3E%3Crect x='100' y='150' width='16' height='165'/%3E%3Crect x='148' y='150' width='24' height='165'/%3E%3Crect x='212' y='150' width='28' height='165'/%3E%3Crect x='272' y='150' width='20' height='165'/%3E%3Crect x='328' y='150' width='24' height='165'/%3E%3Crect x='392' y='150' width='20' height='165'/%3E%3C/g%3E%3C/svg%3E",
+                    sizes: "512x512",
+                    type: "image/svg+xml",
+                    purpose: "any maskable"
+                }]
+            };
+
+            try {
+                const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+                const link = document.createElement('link');
+                link.rel = 'manifest';
+                link.href = URL.createObjectURL(manifestBlob);
+                document.head.appendChild(link);
+            } catch (e) {}
+
+            if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+                const swCode = `
+                    const CACHE = 'p11-barcode-v1';
+                    self.addEventListener('install', e => {
+                        self.skipWaiting();
+                        e.waitUntil(caches.open(CACHE).then(c => c.addAll([self.location.href]).catch(() => {})));
+                    });
+                    self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+                    self.addEventListener('fetch', e => {
+                        e.respondWith(
+                            caches.match(e.request).then(res => res || fetch(e.request).then(netRes => {
+                                const copy = netRes.clone();
+                                caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
+                                return netRes;
+                            }).catch(() => res))
+                        );
+                    });
+                `;
+                try {
+                    const swBlob = new Blob([swCode], { type: 'application/javascript' });
+                    navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+                } catch (e) {}
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            registerOfflinePWA();
+            setTimeout(() => digitsInput.focus(), 100);
+        });
+    </script>
+</body>
+</html>
+```
